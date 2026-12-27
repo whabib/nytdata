@@ -1,13 +1,15 @@
-# NYT Top Stories Data Sync
+# NYT Story Data Sync
 
-A Node.js application designed to run as a scheduled job (e.g., Google Cloud Run Job) that polls the New York Times Top Stories API. It fetches the latest stories across multiple sections, parses the bylines into individual authors, and stores the normalized data into a PostgreSQL database using Prisma ORM.
+A Node.js application designed to run as a scheduled job (e.g., Google Cloud Run Job) that reads the New York Times' public RSS feeds. It fetches the latest stories across multiple sections, parses the bylines into individual authors, and stores the normalized data into a PostgreSQL database using Prisma ORM.
 
-The purpose of this is to cache metadata about NYT articles to support a bluesky labeler I am building. I want to avoid hitting the API in real time when I'm trying to do the labels, plus the API doesn't have a clean, simple API for "get me the metadata for this article by the URL."
+The purpose of this is to cache metadata about NYT articles to support a bluesky labeler I am building. It used the NYT Top Stories API until that was shut down.
+
+The feeds don't give a story's section, so it comes from the URL (`/2026/11/18/us/politics/...` is `us` / `politics`). Stories whose URL names no section, like `/article/...` pages, are skipped. Stories saved from the API keep the section it gave them. Each feed lists only its latest stories (often 20, about a day's worth), so the job should run at least a few times a day.
 
 ## Features
 
-* **Multi-Section Polling**: Iterates through all standard NYT sections (Arts, Technology, World, etc.).
-* **Rate Limit Handling**: Includes built-in delays to respect the NYT API free tier limits (5 requests/minute) and gracefully stops if rate-limited.
+* **Multi-Section Polling**: Reads 32 NYT feeds (Arts, Technology, World, etc.; see `feeds.js`).
+* **Failure Handling**: A feed or story that fails doesn't stop the others. The run fails if no feed can be read or any story can't be saved.
 * **Relational Data**: Implements a many-to-many relationship between Articles and Authors to prevent duplicate author records.
 * **Idempotent Execution**: Safely handles duplicate articles using unique URL constraints, making it safe to run continuously on a schedule.
 
@@ -15,7 +17,6 @@ The purpose of this is to cache metadata about NYT articles to support a bluesky
 
 * [Node.js](https://nodejs.org/) (v20+ or v26+ recommended)
 * A PostgreSQL database instance (local or cloud)
-* A [New York Times Developer API Key](https://developer.nytimes.com/)
 
 ## Installation
 
@@ -34,7 +35,7 @@ The purpose of this is to cache metadata about NYT articles to support a bluesky
    ```bash
    cp .env.example .env
    ```
-   *Open `.env` and configure your `NYT_API_KEY` and `DATABASE_URL`.*
+   *Open `.env` and configure your `DATABASE_URL`.*
 
 4. **Initialize the Database**:
    Run Prisma migrations to construct the necessary tables (`Article`, `Author`, and the underlying join table) in your PostgreSQL database.
@@ -50,7 +51,9 @@ To execute the script locally, run the script using Node's built-in environment 
 node --env-file=.env index.js
 ```
 
-You should see console output indicating the progress as it fetches each section, applies delays, and inserts the records into the database.
+You should see console output indicating the progress with how many stories were saved.
+
+Run the tests (no database or network needed) with `npm test`.
 
 ## Testing and Verifying the Data
 
