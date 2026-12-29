@@ -53,7 +53,7 @@ node --env-file=.env index.js
 
 You should see console output indicating the progress with how many stories were saved.
 
-Run the tests (no database or network needed) with `npm test`.
+Run the tests (no database or network needed) with `npm test`. Every pull request runs them, and also builds the container and runs it against an empty database.
 
 ## Testing and Verifying the Data
 
