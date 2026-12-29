@@ -1,0 +1,60 @@
+name: Test
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+# The checks only need to read the repository
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 26 # As in the Dockerfile
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Unit Tests
+        run: npm test
+
+  # Catches dependency updates that break the build or startup, which the unit tests can't
+  # (Prisma 8 removed the commands the Dockerfile runs)
+  image:
+    name: Build and run the container
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v5
+
+      - name: Build the image
+        run: docker build -t nytdata:ci .
+
+      - name: Run it against an empty database
+        run: .github/ci/check-image.sh nytdata:ci postgresql://postgres:test@localhost:5432/postgres
